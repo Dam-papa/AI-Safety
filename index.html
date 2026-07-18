@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gemini AI 위험성 평가 시스템</title>
+    
+    <!-- 📌 PWA 핵심 설정 메타 태그 및 매니페스트 연결 -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#1a73e8">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="icon-192.png">
+
+    <!-- html2canvas 라이브러리 추가 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        :root {
+            --primary-color: #1a73e8;
+            --danger-color: #e74c3c;
+            --success-color: #27ae60;
+            --bg-color: #f8fafc;
+            --card-bg: #ffffff;
+            --text-main: #0f172a;
+            --text-sub: #64748b;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            color: var(--text-main);
+            overflow: hidden;
+        }
+
+        /* 📱 앱 상단 헤더 */
+        .app-header {
+            background-color: var(--card-bg);
+            padding: 16px;
+            text-align: center;
+            border-bottom: 1px solid #e2e8f0;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            flex-shrink: 0;
+        }
+        .app-header h1 {
+            font-size: 1.2rem;
+            margin: 0;
+            color: var(--primary-color);
+            font-weight: 800;
+        }
+        .app-header .subtitle {
+            font-size: 0.75rem;
+            color: var(--text-sub);
+            margin-top: 4px;
+            font-weight: 500;
+        }
+
+        /* 📺 메인 앱 화면 영역 (스크롤 제어) */
+        .app-main-viewport {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            padding-bottom: 100px; /* 하단 내비게이션 바 공간 확보 */
+        }
+
+        /* 📦 앱 카드 공통 스타일 */
+        .app-card {
+            background: var(--card-bg);
+            border-radius: 14px;
+            padding: 16px;
+            margin-bottom: 16px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+            border: 1px solid #e2e8f0;
+        }
+
+        .card-title {
+            font-size: 0.95rem;
+            font-weight: bold;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        /* 🔑 API 설정 섹션 */
+        .api-key-box { background: #e8f0fe; border: 1px solid #aecbfa; }
+        .api-input-group { display: flex; gap: 6px; margin-top: 8px; }
+        .api-input-group input {
+            flex: 1; padding: 10px; border: 1px solid #aecbfa; border-radius: 8px; font-size: 0.85rem;
+        }
+        .btn-api-action {
+            padding: 0 14px; font-size: 0.85rem; font-weight: bold; border: none; border-radius: 8px; cursor: pointer;
+        }
+        .btn-save-key { background-color: var(--primary-color); color: white; }
+        .btn-delete-key { background-color: var(--danger-color); color: white; display: none; }
+        
+        .api-link-group { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; flex-wrap: wrap; gap: 6px;}
+        .api-link { font-size: 0.8rem; color: var(--primary-color); text-decoration: underline; font-weight: bold; cursor: pointer; }
+        .btn-group-right { display: flex; gap: 6px; }
+        .btn-help, .btn-error-fix {
+            font-size: 0.75rem; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-weight: bold; border: 1px solid #e2e8f0; background: #fff;
+        }
+        .btn-help { color: #e67e22; border-color: #ffebcc; }
+        .btn-error-fix { color: var(--danger-color); border-color: #f9d5d5; }
+
+        .help-guide-content, .error-fix-content {
+            display: none; margin-top: 12px; padding: 12px; background: #ffffff; border-radius: 8px; border: 1px dashed #ccc;
+        }
+        .visual-steps { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+        .v-step { display: flex; align-items: center; background: #fafafa; padding: 10px; border-radius: 8px; border-left: 4px solid var(--primary-color); }
+        .v-step.step-red { border-left-color: var(--danger-color); }
+        .v-step.step-green { border-left-color: var(--success-color); }
+        .v-step-num {
+            font-size: 0.85rem; font-weight: bold; color: white; background: var(--primary-color);
+            width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-right: 10px; flex-shrink: 0;
+        }
+        .v-step-num.num-red { background: var(--danger-color); }
+        .v-step-num.num-green { background: var(--success-color); }
+        .v-step-text { font-size: 0.8rem; line-height: 1.4; }
+        .badge-green-text { color: var(--success-color); font-weight: bold; }
+        .btn-download-guide {
+            background-color: #e67e22; color: white; padding: 8px; font-size: 0.8rem; font-weight: bold; border: none; border-radius: 6px; cursor: pointer; width: 100%;
+        }
+
+        /* 🗂️ 어플 전용 하단 고정 탭 바 */
+        .app-bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: var(--card-bg);
+            display: flex;
+            border-top: 1px solid #e2e8f0;
+            padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+            box-shadow: 0 -4px 12px rgba(0,0,0,0.03);
+            z-index: 200;
+        }
+        .nav-item {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border: none;
+            background: transparent;
+            color: var(--text-sub);
+            cursor: pointer;
+            padding: 6px 0;
+            transition: all 0.2s ease;
+        }
+        .nav-item .nav-icon {
+            font-size: 1.3rem;
+            margin-bottom: 4px;
+        }
+        .nav-item .nav-label {
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .nav-item.active {
+            color: var(--primary-color);
+        }
+        .nav-item.tab-info-btn.active {
+            color: #059669;
+        }
+
+        /* 📄 모바일 전용 독립 화면 뷰 제어 */
+        .tab-panel-view {
+            display: none;
+            animation: fadeIn 0.2s ease;
+        }
+        .tab-panel-view.active-panel {
+            display: block;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* 📷 카메라 및 파일 업로드 디자인 */
+        .camera-box {
+            position: relative; width: 100%; background: #000; border-radius: 12px;
+            overflow: hidden; aspect-ratio: 4 / 3;
+        }
+        video { width: 100%; height: 100%; object-fit: cover; }
+        canvas { display: none; }
+        .camera-grid-line {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5;
+        }
+        .camera-grid-line::before {
+            content: ''; position: absolute; top: 0; left: 33.33%; width: 33.33%; height: 100%;
+            border-left: 1px dashed rgba(255, 255, 255, 0.4); border-right: 1px dashed rgba(255, 255, 255, 0.4);
+        }
+        .camera-grid-line::after {
+            content: ''; position: absolute; top: 33.33%; left: 0; width: 100%; height: 33.33%;
+            border-top: 1px dashed rgba(255, 255, 255, 0.4); border-bottom: 1px dashed rgba(255, 255, 255, 0.4);
+        }
+        .camera-controls { position: absolute; top: 12px; right: 12px; display: flex; gap: 6px; z-index: 10; }
+        .control-btn {
+            background: rgba(0, 0, 0, 0.6); color: #fff; border: 1.5px solid #fff;
+            padding: 6px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: bold; cursor: pointer; display: none;
+        }
+
+        .btn-group { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+        .main-btn {
+            width: 100%; padding: 14px; font-size: 0.95rem; font-weight: bold; border: none;
+            border-radius: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;
+        }
+        .btn-start { background-color: var(--primary-color); color: white; }
+        .btn-gallery { background-color: #64748b; color: white; }
+        .btn-capture { background-color: var(--danger-color); color: white; display: none; }
+        .btn-retry { background-color: #7f8c8d; color: white; display: none; }
+        
+        .loading {
+            display: none; text-align: center; color: var(--primary-color); font-weight: bold;
+            margin: 12px 0; padding: 12px; background: #e8f0fe; border-radius: 8px; font-size: 0.85rem;
+        }
+
+        /* 📊 보고서 통합 출력 */
+        .report-wrapper {
+            display: none; background: white; border-radius: 12px; padding: 12px; box-sizing: border-box; flex-direction: column; gap: 12px;
+        }
+        .report-top-content { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+        .report-left-photo {
+            width: 100%; aspect-ratio: 4/3; display: flex; align-items: center; justify-content: center;
+            background: #f8f9fa; border-radius: 8px; overflow: hidden; border: 1px solid #cbd5e1; position: relative; 
+        }
+        .report-left-photo img { width: 100%; height: 100%; object-fit: cover; }
+
+        .photo-info-overlay {
+            position: absolute; bottom: 6px; right: 6px; background: rgba(0, 0, 0, 0.7);
+            color: #ffffff; padding: 6px 8px; border-radius: 4px; font-size: 0.65rem; text-align: right; line-height: 1.3;
+        }
+        .overlay-gps { color: #51ff00; font-weight: bold; }
+
+        .report-right-data { width: 100%; }
+        .report-header { font-size: 1rem; font-weight: bold; color: #1e293b; border-bottom: 3px solid #2ecc71; padding-bottom: 6px; margin-bottom: 10px; }
+        .result-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+        .result-table tr { border-bottom: 1px solid #f1f5f9; }
+        .result-table th, .result-table td { padding: 10px 6px; text-align: left; line-height: 1.4; }
+        .result-table th { background-color: #f8fafc; color: #475569; font-weight: bold; width: 28%; }
+        .result-table td { color: #0f172a; white-space: pre-wrap; }
+        
+        .badge { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 20px; font-weight: bold; color: white; font-size: 0.75rem; }
+        .badge-high { background-color: var(--danger-color); }
+        .badge-medium { background-color: #e67e22; }
+        .badge-low { background-color: var(--success-color); }
+
+        /* 위험 부위 크롭 */
+        .crop-danger-box {
+            display: none; flex-direction: column; width: 100%; background: #fff5f5;
+            border: 1px dashed #feb2b2; padding: 10px; border-radius: 8px; box-sizing: border-box;
+        }
+        .crop-title { font-size: 0.8rem; font-weight: bold; color: #c53030; margin-bottom: 6px; }
+        .crop-gallery-container { display: flex; flex-direction: column; gap: 8px; }
+        .crop-item { background: #ffffff; border: 1px solid #fecaca; border-radius: 6px; padding: 6px; text-align: center; }
+        .crop-canvas-wrapper { width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 4px; overflow: hidden; margin-bottom: 4px; }
+        .crop-canvas-wrapper canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+        .crop-item-label { font-size: 0.75rem; color: #e53e3e; font-weight: bold; }
+
+        .save-zone { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; width: 100%; }
+        .location-input-box { display: flex; align-items: center; gap: 5px; font-size: 0.85rem; font-weight: bold; }
+        .location-input-box input { flex: 1; padding: 8px; border: 1px solid #ccc; border-radius: 6px; }
+        .btn-stt { background: #fff; border: 1px solid #ccc; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+        .btn-stt.listening { background: #ffdbdb; border-color: var(--danger-color); animation: pulse 1s infinite; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.03); } 100% { transform: scale(1); } }
+        .btn-download { background-color: var(--success-color); color: white; padding: 12px; font-size: 0.9rem; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; width: 100%; }
+
+        /* 이력관리 리스트 */
+        .history-panel { width: 100%; background: #f8fafc; border-radius: 10px; box-sizing: border-box; }
+        .history-header-box { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .btn-excel-export { background: #107c41; color: white; border: none; padding: 6px 12px; font-size: 0.75rem; font-weight: bold; border-radius: 6px; cursor: pointer; }
+        .history-table-wrapper { width: 100%; overflow-x: auto; }
+        .history-table { width: 100%; border-collapse: collapse; font-size: 0.75rem; text-align: left; min-width: 450px; }
+        .history-table th, .history-table td { padding: 8px; border: 1px solid #cbd5e1; }
+        .history-table th { background: #cbd5e1; color: #334155; }
+
+        .danger-alert-banner {
+            display: none; width: 100%; background: var(--danger-color); color: white; padding: 10px;
+            text-align: center; font-weight: bold; border-radius: 8px; margin-bottom: 12px; font-size: 0.85rem; animation: flashBg 1s infinite;
+        }
+        .container-app-frame.siren-active { border: 3px solid var(--danger-color); }
+        @keyframes flashBg { 0% { background-color: var(--danger-color); } 50% { background-color: #c0392b; } 100% { background-color: var(--danger-color); } }
+    </style>
+
+    <!-- 📌 서비스 워커(sw.js) 등록 스크립트 추가 -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(reg => console.log('PWA 서비스 워커 등록 성공!', reg.scope))
+                    .catch(err => console.log('PWA 서비스 워커 등록 실패:', err));
+            });
+        }
+    </script>
+</head>
+<body>
+
+    <!-- 📱 앱 상단 고정 헤더 -->
+    <div class="app-header">
+        <h1>✨ Gemini AI 안전진단</h1>
+        <div class="subtitle">🔒 실시간 위험성 평가 및 현행화 시스템</div>
+    </div>
+
+    <!-- 📺 메인 앱 화면 영역 -->
+    <div class="app-main-viewport" id="container-app-frame">
+        
+        <!-- 🚨 비상 멜로디/테두리 배너 -->
+        <div id="danger-flash-banner" class="danger-alert-banner">⚠️ [위험등급 높음] 현장 작업자는 안전을 확보하십시오!</div>
+
+        <!-- 🔑 고정 설정 (API 관리 섹션) -->
+        <div class="app-card api-key-box">
+            <div class="card-title" style="color:#1c3aa9; margin:0;">🔑 구글 Gemini 키 활성화</div>
+            <div class="api-input-group">
+                <input type="password" id="user-api-key" placeholder="AIZA...로 시작하는 API Key 입력">
+                <button id="btn-save-key" class="btn-api-action btn-save-key" onclick="saveApiKey()">저장</button>
+                <button id="btn-delete-key" class="btn-api-action btn-delete-key" onclick="deleteApiKey()">삭제</button>
+            </div>
+            <div class="api-link-group">
+                <span class="api-link" onclick="openKeySite()">🔗 무료 키 발급 (클릭)</span>
+                <div class="btn-group-right">
+                    <button class="btn-help" onclick="toggleGuide()">❓ 발급안내</button>
+                    <button class="btn-error-fix" onclick="toggleErrorFix()">🚨 오류해결</button>
+                </div>
+            </div>
+            <!-- 설명서 팝업들 -->
+            <div id="help-guide" class="help-guide-content">
+                <div class="visual-steps">
+                    <div class="v-step"><div class="v-step-num">1</div><div class="v-step-text">구글 계정 로그인 후 좌측 상단 메뉴 <strong>[ ☰ ]</strong> 터치</div></div>
+                    <div class="v-step"><div class="v-step-num">2</div><div class="v-step-text">열쇠 모양 메뉴인 <strong>Get API key</strong> 선택</div></div>
+                    <div class="v-step"><div class="v-step-num">3</div><div class="v-step-text"><strong>Create API key in new project</strong> 버튼 클릭하여 복사</div></div>
+                    <div class="v-step step-green"><div class="v-step-num num-green">4</div><div class="v-step-text">무료 API 사용 한도: <strong class="badge-green-text">하루 최대 50~100장</strong> 분석 가능, 과속 방지를 위해 <strong class="badge-green-text">분당 최대 15회</strong> 제한. 초과 시 자동 청구 없이 차단되므로 안심하세요.</div></div>
+                </div>
+                <button class="btn-download-guide" onclick="downloadGuideImage()">💾 설명서 저장</button>
+            </div>
+            <div id="error-fix-panel" class="error-fix-content">
+                <div class="visual-steps">
+                    <div class="v-step step-red"><div class="v-step-num num-red">1</div><div class="v-step-text">빨간색 <strong>삭제</strong> 버튼 터치하여 기존 키 제거</div></div>
+                    <div class="v-step step-red"><div class="v-step-num num-red">2</div><div class="v-step-text">복사 시 포함된 앞뒤 공백(띄어쓰기)이 없는지 확인 후 재입력</div></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== [탭 1: 일반 촬영 독립 뷰] ==================== -->
+        <div id="panel-normal" class="tab-panel-view active-panel">
+            <div class="app-card">
+                <div class="card-title">📸 일반 작업 현장 위험성 진단</div>
+                <!-- 카메라 존 -->
+                <div class="camera-box">
+                    <div class="camera-grid-line"></div>
+                    <div class="camera-controls">
+                        <button id="btn-torch" class="control-btn" onclick="toggleTorch()">💡 손전등</button>
+                        <button id="btn-switch-camera" class="control-btn" onclick="switchCamera()">🔄 전환</button>
+                    </div>
+                    <video id="video" autoplay playsinline></video>
+                    <canvas id="canvas"></canvas>
+                </div>
+                <input type="file" id="file-uploader" accept="image/*" style="display:none;" onchange="loadGalleryImage(event)">
+                
+                <div class="btn-group">
+                    <button id="btn-start" class="main-btn btn-start" onclick="startCamera()">📷 카메라 구동</button>
+                    <button id="btn-open-gallery" class="main-btn btn-gallery" onclick="triggerFileUploader()">📁 갤러리 파일 선택</button>
+                    <button id="btn-capture" class="main-btn btn-capture" onclick="takeSnapshot()">📸 사진 촬영 및 AI 분석</button>
+                    <button id="btn-retry" class="main-btn btn-retry" onclick="resetCamera()">🔄 다시 촬영하기</button>
+                </div>
+                <div id="loading" class="loading">🧠 AI 실시간 위험요소 탐지 및 크롭 분석 중...</div>
+            </div>
+
+            <!-- 결과 보고서 -->
+            <div id="report-area" class="app-card report-wrapper">
+                <div class="report-top-content">
+                    <div class="report-left-photo">
+                        <img id="captured-image-view" alt="현장사진">
+                        <div id="photo-info-box" class="photo-info-overlay">
+                            <div id="lbl-capture-time">⏱ -</div>
+                            <div id="lbl-location-gps" class="overlay-gps">📍 좌표 수집 중</div>
+                            <div id="lbl-location-name" style="font-weight: bold; color: #ffeb3b;"></div>
+                        </div>
+                    </div>
+                    <div class="report-right-data">
+                        <div class="report-header" id="report-title">📋 현장 안전 점검 보고서</div>
+                        <table class="result-table">
+                            <tr><th id="th-danger-label">⚠️ 위험요소</th><td id="td-danger-factors">대기 중...</td></tr>
+                            <tr><th>🚦 위험등급</th><td id="td-danger-level">대기 중...</td></tr>
+                            <tr><th>🛠️ 안전대책</th><td id="td-solutions">대기 중...</td></tr>
+                        </table>
+                    </div>
+                </div>
+                <!-- 다중 위험 크롭 존 -->
+                <div class="crop-danger-box" id="crop-danger-area">
+                    <div class="crop-title">🔍 AI 선정 핵심 위험위치 초점 확대</div>
+                    <div class="crop-gallery-container" id="crop-gallery-target"></div>
+                </div>
+                <!-- 저장 & 피드백 -->
+                <div id="save-zone-area" class="save-zone" style="display:none;">
+                    <div class="location-input-box">
+                        <span>📍 국소명:</span>
+                        <input type="text" id="location-name" placeholder="시설명을 적어주세요" oninput="updateMetadataOverlay()">
+                        <button id="btn-voice-stt" class="btn-stt" onclick="startVoiceRecognition()">🎙️</button>
+                    </div>
+                    <button class="btn-download" onclick="downloadReportImage()">💾 통합 리포트 이미지 저장 & 이력 등록</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== [탭 2: 시설물 진단 독립 뷰] ==================== -->
+        <div id="panel-structure" class="tab-panel-view">
+            <div class="app-card">
+                <div class="card-title">🗼 특수 시설물 (철탑, 전주, 안테나) 정밀 진단</div>
+                <p style="font-size: 0.8rem; color: var(--text-sub); margin-top:-6px;">해당 메뉴 활성화 상태에서 '일반 촬영' 탭으로 돌아가 촬영하시면 시설물 전용 인공지능 수치 요약 알고리즘으로 분석이 처리됩니다.</p>
+                <button class="main-btn btn-start" onclick="syncAndMoveToCamera()">⚙️ 카메라 연동 및 진단 시작하기</button>
+            </div>
+        </div>
+
+        <!-- ==================== [탭 3: 사용방법 안내 뷰] ==================== -->
+        <div id="panel-usage" class="tab-panel-view">
+            <div class="app-card" style="background: #f0fdf4; border-color: #bbf7d0;">
+                <div class="card-title style-blue" style="color:#059669;">📖 스마트 어플리케이션 사용 프로세스</div>
+                <div class="visual-steps">
+                    <div class="v-step step-green"><div class="v-step-num num-green">1</div><div class="v-step-text">상단 구글 제미나이 입력창에 API Key를 넣고 <strong>[저장]</strong>을 누릅니다.</div></div>
+                    <div class="v-step step-green"><div class="v-step-num num-green">2</div><div class="v-step-text">하단 탭에서 점검하고자 하는 목적(일반 또는 시설물)을 선택합니다.</div></div>
+                    <div class="v-step step-green"><div class="v-step-num num-green">3</div><div class="v-step-text"><strong>[카메라 구동]</strong> 또는 <strong>[📁 갤러리 파일]</strong> 버튼으로 대상 사진을 업로드합니다.</div></div>
+                    <div class="v-step step-green"><div class="v-step-num num-green">4</div><div class="v-step-text">자동으로 분석된 <strong>핵심 위험 타겟 격자 크롭(Top 3)</strong>과 위험도가 표출됩니다.</div></div>
+                    <div class="v-step step-green"><div class="v-step-num num-green">5</div><div class="v-step-text">🎙️ 마이크 단추로 음성 국소명을 입력하고 하단 <strong>[통합 이미지 저장]</strong>을 완료하면 이력 탭에 누적 보관됩니다.</div></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== [탭 4: 이력 관리 데이터 뷰] ==================== -->
+        <div id="panel-history" class="tab-panel-view">
+            <div class="app-card history-panel">
+                <div class="history-header-box">
+                    <div class="card-title" style="margin:0; color:#8e44ad;">📊 당일 누적 안전 진단 이력 로그</div>
+                    <button class="btn-excel-export" onclick="exportToCSV()">Excel (CSV)</button>
+                </div>
+                <div class="history-table-wrapper">
+                    <table class="history-table">
+                        <thead>
+                            <tr>
+                                <th>시간</th>
+                                <th>국소명</th>
+                                <th>GPS 위치</th>
+                                <th>등급</th>
+                                <th>진단 요약</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-log-tbody">
+                            <tr><td colspan="5" style="text-align: center; color: #94a3b8;">누적 이력이 없습니다.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- 🗂️ 어플 전용 하단 고정 탭 바 -->
+    <div class="app-bottom-nav">
+        <button id="nav-normal" class="nav-item active" onclick="switchAppTab('normal')">
+            <span class="nav-icon">📸</span>
+            <span class="nav-label">일반촬영</span>
+        </button>
+        <button id="nav-structure" class="nav-item" onclick="switchAppTab('structure')">
+            <span class="nav-icon">🗼</span>
+            <span class="nav-label">시설물진단</span>
+        </button>
+        <button id="nav-usage" class="nav-item tab-info-btn" onclick="switchAppTab('usage')">
+            <span class="nav-icon">📖</span>
+            <span class="nav-label">사용방법</span>
+        </button>
+        <button id="nav-history" class="nav-item" onclick="switchAppTab('history')">
+            <span class="nav-icon">📊</span>
+            <span class="nav-label">이력관리</span>
+        </button>
+    </div>
+
+<script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const capturedImageView = document.getElementById('captured-image-view');
+    const liveCameraArea = document.querySelector('.camera-box');
+    
+    const btnStart = document.getElementById('btn-start');
+    const btnOpenGallery = document.getElementById('btn-open-gallery');
+    const fileUploader = document.getElementById('file-uploader');
+    const btnCapture = document.getElementById('btn-capture');
+    const btnRetry = document.getElementById('btn-retry');
+    const loading = document.getElementById('loading');
+    
+    const containerAppFrame = document.getElementById('container-app-frame');
+    const dangerFlashBanner = document.getElementById('danger-flash-banner');
+    const reportArea = document.getElementById('report-area');
+    const reportTitle = document.getElementById('report-title');
+    const thDangerLabel = document.getElementById('th-danger-label');
+    const saveZoneArea = document.getElementById('save-zone-area');
+    const locationInput = document.getElementById('location-name');
+    const btnVoiceStt = document.getElementById('btn-voice-stt');
+    const historyLogTbody = document.getElementById('history-log-tbody');
+    
+    const lblCaptureTime = document.getElementById('lbl-capture-time');
+    const lblLocationGps = document.getElementById('lbl-location-gps');
+    const lblLocationName = document.getElementById('lbl-location-name');
+
+    const tdDanger = document.getElementById('td-danger-factors');
+    const tdLevel = document.getElementById('td-danger-level');
+    const tdSolutions = document.getElementById('td-solutions');
+    
+    const apiKeyInput = document.getElementById('user-api-key');
+    const btnSaveKey = document.getElementById('btn-save-key');
+    const btnDeleteKey = document.getElementById('btn-delete-key');
+    
+    const btnTorch = document.getElementById('btn-torch');
+    const btnSwitchCamera = document.getElementById('btn-switch-camera');
+
+    const cropDangerArea = document.getElementById('crop-danger-area');
+    const cropGalleryTarget = document.getElementById('crop-gallery-target');
+
+    let currentStream = null;
+    let videoTrack = null;
+    let isTorchOn = false;
+    let currentFacingMode = 'environment';
+    let formattedTimeStr = ""; 
+    let gpsCoordinatesStr = "좌표 미수집";
+    let textDangerLevelRaw = "낮음";
+    let textDangerFactorsRaw = "";
+    
+    let currentAnalysisMode = 'normal';
+    let localHistoryLogs = [];
+
+    window.addEventListener('DOMContentLoaded', () => {
+        const savedKey = localStorage.getItem('gemini_api_key');
+        if (savedKey) {
+            apiKeyInput.value = savedKey;
+            btnSaveKey.style.display = 'none';
+            btnDeleteKey.style.display = 'block';
+        }
+        loadHistoryTable();
+    });
+
+    function switchAppTab(tabMode) {
+        document.querySelectorAll('.nav-item').forEach(btn => btn.classList.remove('active'));
+        document.querySelectorAll('.tab-panel-view').forEach(panel => panel.classList.remove('active-panel'));
+
+        document.getElementById(`nav-${tabMode}`).classList.add('active');
+        document.getElementById(`panel-${tabMode}`).classList.add('active-panel');
+
+        if (tabMode === 'normal' || tabMode === 'structure') {
+            currentAnalysisMode = tabMode;
+        }
+    }
+
+    function syncAndMoveToCamera() {
+        switchAppTab('normal');
+        currentAnalysisMode = 'structure';
+        startCamera();
+    }
+
+    function openKeySite() { window.open('https://aistudio.google.com/', '_blank'); }
+    function saveApiKey() {
+        const keyVal = apiKeyInput.value.trim();
+        if (!keyVal) return alert('API 키를 입력해 주세요.');
+        localStorage.setItem('gemini_api_key', keyVal);
+        alert('성공적으로 저장되었습니다.');
+        btnSaveKey.style.display = 'none';
+        btnDeleteKey.style.display = 'block';
+    }
+    function deleteApiKey() {
+        if (confirm('삭제하시겠습니까?')) {
+            localStorage.removeItem('gemini_api_key');
+            apiKeyInput.value = '';
+            btnSaveKey.style.display = 'block';
+            btnDeleteKey.style.display = 'none';
+        }
+    }
+
+    function toggleGuide() {
+        const guide = document.getElementById('help-guide');
+        guide.style.display = (guide.style.display === 'block') ? 'none' : 'block';
+    }
+    function toggleErrorFix() {
+        const errFix = document.getElementById('error-fix-panel');
+        errFix.style.display = (errFix.style.display === 'block') ? 'none' : 'block';
+    }
+
+    function downloadGuideImage() {
+        const target = document.getElementById('help-guide');
+        html2canvas(target, { scale: 2, backgroundColor: "#ffffff" }).then(canvas => {
+            const link = document.createElement('a');
+            link.download = `Gemini_무료키_발급방법.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        });
+    }
+
+    function requestGPSLocation() {
+        gpsCoordinatesStr = "좌표 미수집";
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const lat = position.coords.latitude.toFixed(5);
+                    const lon = position.coords.longitude.toFixed(5);
+                    gpsCoordinatesStr = `위도 ${lat}, 경도 ${lon}`;
+                    lblLocationGps.innerText = `📍 위치정보: ${gpsCoordinatesStr}`;
+                },
+                (error) => {
+                    gpsCoordinatesStr = "GPS 차단됨";
+                    lblLocationGps.innerText = `📍 위치정보: ${gpsCoordinatesStr}`;
+                },
+                { enableHighAccuracy: true, timeout: 5000 }
+            );
+        }
+    }
+
+    async function startCamera() {
+        requestGPSLocation();
+        if (currentStream) {
+            currentStream.getTracks().forEach(track => { track.stop(); });
+            currentStream = null;
+        }
+        await new Promise(resolve => setTimeout(resolve, 150));
+        const constraints = {
+            video: { facingMode: currentFacingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+        };
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia(constraints);
+            currentStream = stream;
+            video.srcObject = stream;
+            videoTrack = stream.getVideoTracks()[0];
+            btnStart.style.display = 'none';
+            btnOpenGallery.style.display = 'none';
+            btnCapture.style.display = 'block';
+            btnSwitchCamera.style.display = 'block';
+            setTimeout(() => {
+                if (videoTrack && typeof videoTrack.getCapabilities === 'function') {
+                    const caps = videoTrack.getCapabilities();
+                    if (caps.torch) { btnTorch.style.display = 'block'; return; }
+                }
+                btnTorch.style.display = 'none';
+            }, 500);
+        } catch (err) {
+            alert('카메라 구동 실패: 모바일 브라우저 권한을 허용해주세요.');
+        }
+    }
+
+    async function switchCamera() {
+        currentFacingMode = (currentFacingMode === 'environment') ? 'user' : 'environment';
+        startCamera();
+    }
+
+    async function toggleTorch() {
+        if (!videoTrack) return;
+        try {
+            isTorchOn = !isTorchOn;
+            await videoTrack.applyConstraints({ advanced: [{ torch: isTorchOn }] });
+            btnTorch.innerHTML = isTorchOn ? '⚡ 플래시 끄기' : '💡 플래시 켜기';
+        } catch (e) {}
+    }
+
+    function triggerFileUploader() { fileUploader.click(); }
+
+    function loadGalleryImage(event) {
+        const apiKey = apiKeyInput.value.trim();
+        if (!apiKey) { alert("API Key를 먼저 입력해 주세요."); fileUploader.value = ""; return; }
+        const file = event.target.files[0];
+        if (!file) return;
+
+        makeTimestamp();
+        requestGPSLocation();
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            capturedImageView.src = e.target.result;
+            const img = new Image();
+            img.onload = function() {
+                const context = canvas.getContext('2d');
+                canvas.width = img.width;
+                canvas.height = img.height;
+                context.drawImage(img, 0, 0);
+            };
+            img.src = e.target.result;
+
+            liveCameraArea.style.display = 'none';
+            btnStart.style.display = 'none';
+            btnOpenGallery.style.display = 'none';
+            btnCapture.style.display = 'none';
+            btnRetry.style.display = 'block';
+
+            const pureBase64 = e.target.result.split(',')[1];
+            requestGeminiAnalysis(pureBase64, apiKey);
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function makeTimestamp() {
+        const now = new Date();
+        formattedTimeStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+    }
+
+    function takeSnapshot() {
+        const apiKey = apiKeyInput.value.trim();
+        if (!apiKey) return alert("API Key를 먼저 입력해 주세요.");
+
+        makeTimestamp();
+        const context = canvas.getContext('2d');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        const imageDataUrl = canvas.toDataURL('image/jpeg', 0.8);
+        capturedImageView.src = imageDataUrl; 
+
+        liveCameraArea.style.display = 'none'; 
+        btnCapture.style.display = 'none';
+        btnRetry.style.display = 'block';
+
+        const pureBase64 = imageDataUrl.split(',')[1];
+        requestGeminiAnalysis(pureBase64, apiKey);
+    }
+
+    async function requestGeminiAnalysis(base64Data, apiKey) {
+        loading.style.display = 'block';
+        reportArea.style.display = 'none';
+        saveZoneArea.style.display = 'none';
+        cropDangerArea.style.display = 'none';
+        cropGalleryTarget.innerHTML = "";
+        containerAppFrame.classList.remove('siren-active');
+        dangerFlashBanner.style.display = 'none';
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+        let promptText = "";
+
+        if (currentAnalysisMode === 'normal') {
+            reportTitle.innerText = "📋 현장 안전 점검 보고서";
+            thDangerLabel.innerText = "⚠️ 위험요소";
+            promptText = "너는 Industrial Safety Specialist야. 사진을 정밀 분석해서 다음 '구분자' 형식에 맞춰 한글로 답변해줘. 문장은 명사형 위주로 단순 요약해줘.\n\n" +
+                         "[위험요소]\n(발견된 현장 위험 요인을 개조식 요약 문장으로 간결하게 기재)\n\n" +
+                         "[위험등급]\n(낮음 / 보통 / 높음 중 딱 하나를 고르고 괄호 안에 짧게 이유 작성)\n\n" +
+                         "[안전대책]\n(명확한 행동 수칙을 번호별로 작성)\n\n" +
+                         "[위험좌표]\n사진 내부에서 결함이나 주요 위험요소에 해당하는 바운딩 박스 범위를 최대 3개 찾아서 반드시 [ymin, xmin, ymax, xmax] 형태로 한 줄씩 작성해줘. 각 축의 값은 0에서 1000 사이의 상대적인 정수 숫자로 변환해서 표현해야 해.";
+        } else {
+            reportTitle.innerText = "🗼 시설물 정밀 안전 보고서";
+            thDangerLabel.innerText = "📐 진단요소";
+            promptText = "너는 구조물 안전진단 전문가야. 사진 속 철탑, 전주 등 연직 상태와 부식을 정량화해서 아래 형식으로 요약해줘.\n\n" +
+                         "[위험요소]\n- 변형: 대략 수직 대비 X도 변형 혹은 양호\n- 손상: 부식율 대략 X% 진행 등 위치와 수치 제시\n\n" +
+                         "[위험등급]\n(낮음 / 보통 / 높음 중 하나 선택 후 괄호 안에 판단 근거 기재)\n\n" +
+                         "[안전대책]\n(엔지니어링 조치를 번호별로 명확하게 작성)\n\n" +
+                         "[위험좌표]\n사진 내부에서 변형이나 손상, 부식이 발견되는 주요 문제점 바운딩 박스 범위를 최대 3개 찾아서 반드시 [ymin, xmin, ymax, xmax] 형태로 한 줄씩 작성해줘. 각 축의 값은 0에서 1000 사이의 상대적인 정수 숫자로 변환해서 표현해야 해.";
+        }
+
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ contents: [{ parts: [{ text: promptText }, { inlineData: { mimeType: "image/jpeg", data: base64Data } }] }] })
+            });
+            const data = await response.json();
+            loading.style.display = 'none';
+            if (data.candidates && data.candidates[0].content.parts[0].text) {
+                parseAndShowResult(data.candidates[0].content.parts[0].text);
+            } else {
+                alert("분석 한도 초과 또는 오류가 발생했습니다.");
+                resetCamera();
+            }
+        } catch (error) {
+            loading.style.display = 'none';
+            alert("통신 오류: " + error.message);
+            resetCamera();
+        }
+    }
+
+    function parseAndShowResult(text) {
+        let dangerFactors = "발견되지 않음";
+        let dangerLevel = "낮음";
+        let solutions = "해당 없음";
+
+        try {
+            const dangerMatch = text.match(/\[위험요소\]([\s\S]*?)(?=\[위험등급\]|$)/);
+            const levelMatch = text.match(/\[위험등급\]([\s\S]*?)(?=\[안전대책\]|$)/);
+            const solutionsMatch = text.match(/\[안전대책\]([\s\S]*?)(?=\[위험좌표\]|$)/);
+
+            if (dangerMatch) dangerFactors = dangerMatch[1].trim();
+            if (levelMatch) dangerLevel = levelMatch[1].trim();
+            if (solutionsMatch) solutions = solutionsMatch[1].trim();
+        } catch(e) { dangerFactors = text; }
+
+        textDangerLevelRaw = dangerLevel.includes("높음") ? "높음" : (dangerLevel.includes("보통") ? "보통" : "낮음");
+        textDangerFactorsRaw = dangerFactors.replace(/\n/g, " ");
+
+        let levelHtml = dangerLevel;
+        if(textDangerLevelRaw === "높음") {
+            levelHtml = `<span class="badge badge-high">🚨 ${dangerLevel}</span>`;
+            containerAppFrame.classList.add('siren-active');
+            dangerFlashBanner.style.display = 'block';
+        } else if(textDangerLevelRaw === "보통") {
+            levelHtml = `<span class="badge badge-medium">⚠️ ${dangerLevel}</span>`;
+        } else {
+            levelHtml = `<span class="badge badge-low">✅ ${dangerLevel}</span>`;
+        }
+
+        tdDanger.innerHTML = dangerFactors;
+        tdLevel.innerHTML = levelHtml;
+        tdSolutions.innerHTML = solutions;
+
+        reportArea.style.display = 'block';
+        saveZoneArea.style.display = 'flex';
+        
+        parseCoordinatesAndCrop(text);
+        updateMetadataOverlay();
+    }
+
+    function parseCoordinatesAndCrop(text) {
+        cropGalleryTarget.innerHTML = "";
+        const coordSectionMatch = text.match(/\[위험좌표\]([\s\S]*?)$/);
+        if (!coordSectionMatch) return;
+
+        const coordText = coordSectionMatch[1];
+        const regex = /\[\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s/g;
+        let match;
+        let count = 0;
+
+        while ((match = regex.exec(coordText)) !== null && count < 3) {
+            const ymin = parseInt(match[1]);
+            const xmin = parseInt(match[2]);
+            const ymax = parseInt(match[3]);
+            const xmax = parseInt(match[4]);
+            if (ymax <= ymin || xmax <= xmin) continue;
+            count++;
+            createCropItemElement(ymin, xmin, ymax, xmax, count);
+        }
+        if (count > 0) cropDangerArea.style.display = 'flex';
+    }
+
+    function createCropItemElement(ymin, xmin, ymax, xmax, index) {
+        const itemDiv = document.createElement('div');
+        itemDiv.className = 'crop-item';
+        const wrapperDiv = document.createElement('div');
+        wrapperDiv.className = 'crop-canvas-wrapper';
+        const cropItemCanvas = document.createElement('canvas');
+        wrapperDiv.appendChild(cropItemCanvas);
+
+        const labelDiv = document.createElement('div');
+        labelDiv.className = 'crop-item-label';
+        labelDiv.innerText = `🎯 타겟 0${index}`;
+
+        itemDiv.appendChild(wrapperDiv);
+        itemDiv.appendChild(labelDiv);
+        cropGalleryTarget.appendChild(itemDiv);
+
+        const ctx = cropItemCanvas.getContext('2d');
+        const sourceX = (xmin / 1000) * canvas.width;
+        const sourceY = (ymin / 1000) * canvas.height;
+        const sourceWidth = ((xmax - xmin) / 1000) * canvas.width;
+        const sourceHeight = ((ymax - ymin) / 1000) * canvas.height;
+
+        cropItemCanvas.width = 320;
+        cropItemCanvas.height = 180;
+        ctx.drawImage(canvas, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, 320, 180);
+    }
+
+    function updateMetadataOverlay() {
+        const name = locationInput.value.trim();
+        lblCaptureTime.innerText = `⏱ 일시: ${formattedTimeStr}`;
+        lblLocationGps.innerText = `📍 GPS: ${gpsCoordinatesStr}`;
+        lblLocationName.innerText = name ? `🏢 국소명: ${name}` : "";
+    }
+
+    function startVoiceRecognition() {
+        window.SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!window.SpeechRecognition) return alert("브라우저가 음성인식을 지원하지 않습니다.");
+        const recognition = new SpeechRecognition();
+        recognition.lang = 'ko-KR';
+        recognition.onstart = function() {
+            btnVoiceStt.classList.add('listening');
+            locationInput.placeholder = "음성 녹음 중...";
+        };
+        recognition.onerror = function() { endVoiceState(); };
+        recognition.onend = function() { endVoiceState(); };
+        recognition.onresult = function(e) {
+            locationInput.value = e.results[0][0].transcript.replace(/\.$/, ""); 
+            updateMetadataOverlay();
+        };
+        recognition.start();
+    }
+
+    function endVoiceState() {
+        btnVoiceStt.classList.remove('listening');
+        locationInput.placeholder = "시설명을 적어주세요";
+    }
+
+    function downloadReportImage() {
+        const target = document.getElementById('report-area');
+        
+        const newLog = {
+            time: formattedTimeStr,
+            name: locationInput.value.trim() || "미지정 현장",
+            gps: gpsCoordinatesStr,
+            level: textDangerLevelRaw,
+            summary: textDangerFactorsRaw.substring(0, 30) + "..."
+        };
+        
+        localHistoryLogs.push(newLog);
+        saveHistoryToLocalStorage();
+
+        html2canvas(target, { scale: 2, useCORS: true, backgroundColor: "#ffffff" }).then(canvas => {
+            const link = document.createElement('a');
+            const name = locationInput.value.trim() || "안전점검";
+            link.download = `진단리포트_${name}.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            alert("통합 보고서 이미지 저장 및 데이터 이력이 동기화되었습니다.");
+        });
+    }
+
+    function saveHistoryToLocalStorage() {
+        localStorage.setItem('safety_analysis_logs', JSON.stringify(localHistoryLogs));
+        loadHistoryTable();
+    }
+
+    function loadHistoryTable() {
+        const stored = localStorage.getItem('safety_analysis_logs');
+        if (stored) { localHistoryLogs = JSON.parse(stored); }
+        if (localHistoryLogs.length === 0) return;
+
+        historyLogTbody.innerHTML = "";
+        for (let i = localHistoryLogs.length - 1; i >= 0; i--) {
+            const item = localHistoryLogs[i];
+            const tr = document.createElement('tr');
+            let badgeStyle = "color: var(--success-color); font-weight:bold;";
+            if(item.level === "높음") badgeStyle = "color: var(--danger-color); font-weight:bold;";
+            else if(item.level === "보통") badgeStyle = "color: #e67e22; font-weight:bold;";
+
+            tr.innerHTML = `
+                <td>${item.time}</td>
+                <td><strong>${item.name}</strong></td>
+                <td>${item.gps}</td>
+                <td><span style="${badgeStyle}">${item.level}</span></td>
+                <td>${item.summary}</td>
+            `;
+            historyLogTbody.appendChild(tr);
+        }
+    }
+
+    function exportToCSV() {
+        if (localHistoryLogs.length === 0) return alert("출력할 이력 데이터가 존재하지 않습니다.");
+        let csvContent = "\uFEFF점검시간,국소명,GPS위치,위험등급,진단요약\n";
+        localHistoryLogs.forEach(log => {
+            csvContent += `"${log.time}","${log.name}","${log.gps}","${log.level}","${log.summary}"\n`;
+        });
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `안전점검_누적이력.csv`;
+        link.click();
+    }
+
+    function resetCamera() {
+        if (currentStream) {
+            currentStream.getTracks().forEach(track => { track.stop(); });
+            currentStream = null;
+        }
+        liveCameraArea.style.display = 'block';
+        btnStart.style.display = 'flex';
+        btnOpenGallery.style.display = 'flex';
+        btnCapture.style.display = 'none';
+        btnRetry.style.display = 'none';
+        reportArea.style.display = 'none';
+        saveZoneArea.style.display = 'none';
+        cropDangerArea.style.display = 'none';
+        containerAppFrame.classList.remove('siren-active');
+        dangerFlashBanner.style.display = 'none';
+        locationInput.value = ""; 
+        fileUploader.value = ""; 
+    }
+</script>
+</body>
+</html>
